@@ -89,6 +89,10 @@ class JobOut(ORM):
     company: CompanyOut
 
 
+class JobStats(JobOut):
+    applications_count: int = 0
+
+
 class JobList(BaseModel):
     total: int
     items: list[JobOut]

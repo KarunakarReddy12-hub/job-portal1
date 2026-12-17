@@ -1,63 +1,61 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { api, label, salaryRange } from "../api";
+import { api, label } from "../api";
+import { Empty, JobRow } from "../components.jsx";
 
-const TYPES = ["full_time", "part_time", "contract", "internship", "remote"];
+const TYPES = ["", "full_time", "remote", "part_time", "contract", "internship"];
 const PAGE = 10;
 
 export default function Jobs() {
-  const [filters, setFilters] = useState({ q: "", location: "", job_type: "" });
+  const [f, setF] = useState({ q: "", location: "", job_type: "", sort: "newest" });
   const [data, setData] = useState({ total: 0, items: [] });
   const [skip, setSkip] = useState(0);
   const [state, setState] = useState("loading");
 
   useEffect(() => {
     const t = setTimeout(() => {
-      const params = new URLSearchParams({ skip, limit: PAGE });
-      Object.entries(filters).forEach(([k, v]) => v && params.set(k, v));
+      const params = new URLSearchParams({ skip, limit: PAGE, sort: f.sort });
+      ["q", "location", "job_type"].forEach((k) => f[k] && params.set(k, f[k]));
       setState("loading");
-      api(`/jobs?${params}`)
-        .then((d) => { setData(d); setState("ready"); })
-        .catch(() => setState("error"));
+      api(`/jobs?${params}`).then((d) => { setData(d); setState("ready"); }).catch(() => setState("error"));
     }, 250);
     return () => clearTimeout(t);
-  }, [filters, skip]);
+  }, [f, skip]);
 
-  const set = (k) => (e) => { setSkip(0); setFilters({ ...filters, [k]: e.target.value }); };
+  const update = (patch) => { setSkip(0); setF({ ...f, ...patch }); };
 
   return (
     <>
       <section className="hero">
-        <h1>Find work you’d want to show up for.</h1>
-        <div className="filters">
-          <input placeholder="Job title, skill or company" value={filters.q} onChange={set("q")} aria-label="Search jobs" />
-          <input placeholder="Location" value={filters.location} onChange={set("location")} aria-label="Location" />
-          <select value={filters.job_type} onChange={set("job_type")} aria-label="Job type">
-            <option value="">Any type</option>
-            {TYPES.map((t) => <option key={t} value={t}>{label(t)}</option>)}
-          </select>
+        <h1>Jobs worth<br />applying to.</h1>
+        <p className="muted lead">Browse open roles from teams that are hiring now.</p>
+        <div className="searchbar">
+          <input placeholder="Title, skill or company" value={f.q} onChange={(e) => update({ q: e.target.value })} aria-label="Search jobs" />
+          <input placeholder="Location" value={f.location} onChange={(e) => update({ location: e.target.value })} aria-label="Location" />
+        </div>
+        <div className="pills" role="group" aria-label="Job type">
+          {TYPES.map((t) => (
+            <button key={t} className={`pill ${f.job_type === t ? "on" : ""}`} onClick={() => update({ job_type: t })}>
+              {t ? label(t) : "All"}
+            </button>
+          ))}
         </div>
       </section>
 
-      {state === "error" && <p className="error">Couldn’t reach the server. Check that the API is running on port 8000.</p>}
-      {state === "ready" && data.items.length === 0 && <p className="muted">No jobs match these filters. Try a broader search.</p>}
+      <div className="list-head">
+        <span className="muted small">{state === "ready" ? `${data.total} open ${data.total === 1 ? "role" : "roles"}` : "\u00A0"}</span>
+        <label className="sort">
+          <span className="sr">Sort by</span>
+          <select value={f.sort} onChange={(e) => update({ sort: e.target.value })}>
+            <option value="newest">Newest first</option>
+            <option value="salary">Highest salary</option>
+          </select>
+        </label>
+      </div>
 
-      <ul className="list">
-        {data.items.map((j) => (
-          <li key={j.id}>
-            <Link to={`/jobs/${j.id}`} className="row">
-              <div>
-                <h3>{j.title}</h3>
-                <p className="muted">{j.company.name} · {j.location}</p>
-              </div>
-              <div className="row-meta">
-                <span className="tag">{label(j.job_type)}</span>
-                {salaryRange(j) && <span className="muted small">{salaryRange(j)}</span>}
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {state === "error" && <p className="error">Couldn’t reach the server. Check that the API is running on port 8000.</p>}
+      {state === "ready" && data.items.length === 0 && <Empty title="No matching jobs">Try a broader search or clear the filters.</Empty>}
+
+      <ul className="jobs">{data.items.map((j) => <JobRow key={j.id} job={j} />)}</ul>
 
       {data.total > PAGE && (
         <div className="pager">

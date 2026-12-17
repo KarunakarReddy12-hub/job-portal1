@@ -1,11 +1,13 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from ..database import get_db
 from ..deps import require_recruiter
-from ..models import Company, Job, JobType, User
-from ..schemas import JobCreate, JobList, JobOut, JobUpdate
+from ..models import Application, Company, Job, JobType, User
+from ..schemas import JobCreate, JobList, JobOut, JobStats, JobUpdate
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -25,6 +27,7 @@ def list_jobs(
     location: str | None = None,
     job_type: JobType | None = None,
     company_id: int | None = None,
+    sort: Literal["newest", "salary"] = "newest",
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -40,16 +43,19 @@ def list_jobs(
     if company_id:
         stmt = stmt.where(Job.company_id == company_id)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
-    items = db.scalars(
-        stmt.options(joinedload(Job.company)).order_by(Job.created_at.desc()).offset(skip).limit(limit)
-    ).unique().all()
+    order = (
+        [Job.salary_max.desc().nulls_last(), Job.created_at.desc()] if sort == "salary" else [Job.created_at.desc()]
+    )
+    items = db.scalars(stmt.options(joinedload(Job.company)).order_by(*order).offset(skip).limit(limit)).unique().all()
     return {"total": total, "items": items}
 
 
-@router.get("/mine", response_model=list[JobOut])
+@router.get("/mine", response_model=list[JobStats])
 def my_jobs(user: User = Depends(require_recruiter), db: Session = Depends(get_db)):
     stmt = select(Job).join(Company).where(Company.owner_id == user.id).order_by(Job.created_at.desc())
-    return db.scalars(stmt).all()
+    jobs = db.scalars(stmt).all()
+    counts = dict(db.execute(select(Application.job_id, func.count()).group_by(Application.job_id)).all())
+    return [JobStats(**JobOut.model_validate(j).model_dump(), applications_count=counts.get(j.id, 0)) for j in jobs]
 
 
 @router.get("/{job_id}", response_model=JobOut)

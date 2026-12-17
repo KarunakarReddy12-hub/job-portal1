@@ -2,10 +2,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from .config import CORS_ORIGINS
 from .database import Base, engine
-from .routers import applications, auth, companies, jobs
+from .routers import applications, auth, companies, jobs, saved, uploads
 
 
 @asynccontextmanager
@@ -28,6 +29,9 @@ app.include_router(auth.router)
 app.include_router(companies.router)
 app.include_router(jobs.router)
 app.include_router(applications.router)
+app.include_router(saved.router)
+app.include_router(uploads.router)
+app.mount("/files", StaticFiles(directory=uploads.UPLOAD_DIR), name="files")
 
 
 @app.get("/", tags=["health"])
